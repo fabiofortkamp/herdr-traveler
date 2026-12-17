@@ -6,6 +6,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, appHome, readTextFile } from "herdr";
+import { machineBadge } from "./machine.js";
 
 const PLACES = ["palace", "mansion", "church", "colosseum"];
 const PLACES_FILE = `${appHome()}/mods/traveler-spaces/places.json`;
@@ -14,6 +15,16 @@ const placeFor = (name, places) => {
   const place = PLACES.includes(places[name]) ? places[name] : PLACES[[...name].reduce((n, c) => n + c.codePointAt(0), 0) % PLACES.length];
   return `mods/traveler-spaces/art/${place}.png`;
 };
+
+// The machine's badge on the building's corner: the same folder name on two
+// machines gets the same building, so the badge tells them apart.
+export function badge(machine, t, size = 20) {
+  const b = machineBadge(machine);
+  return div().size(size).flex_none().flex().items_center().justify_center()
+    .bg(t[b.color]).border(1).border_color(t.background)
+    .text_size(Math.round(size * 0.6)).font_semibold().text_color(t.background)
+    .child(b.local ? svg("mods/workspace-chrome/monitor.svg").size(Math.round(size * 0.65)).text_color(t.background) : b.text);
+}
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -375,7 +386,9 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
-          .when(!tree, el => el.child(image(placeFor(w.name, this.places)).size(72).flex_none()))
+          .when(!tree, el => el.child(div().relative().size(72).flex_none()
+            .child(image(placeFor(w.name, this.places)).size(72))
+            .child(div().absolute().right(0).bottom(0).child(badge(w.machine, t)))))
           .child(v_flex().flex_1().min_w(0).gap(1)
             .child(h_flex().gap(9).items_center()
               .child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))

@@ -3,6 +3,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, appHome, readTextFile, run, setAgentOrder, spaces, theme, watchFolder, window } from "herdr";
+import { machineBadge, machineName, machineOf } from "./machine.js";
 import { appLabel, assignJobs, cachePath, frameAt, gauge, jobIn, modelText, parseCache, portraitPath, remoteCachePath, spriteFrames, tabNames } from "./lib.js";
 
 const HOME = appHome();
@@ -73,6 +74,33 @@ function tag(label, model, t) {
         .child(label.text),
     )
     .when(model !== null, (el) => el.child(modelLine(model, t)));
+}
+
+// Where the agent is: its machine's badge (the one on that space's building),
+// then the space's name and, on another machine, that machine's name.
+function whereLine(a, machine, t) {
+  const b = machineBadge(machine);
+  const text = machine === null ? a.space_name : `${a.space_name} · ${machineName(machine)}`;
+  return h_flex()
+    .w_full()
+    .min_w(0)
+    .h(16)
+    .gap(6)
+    .items_center()
+    .child(
+      div()
+        .size(14)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(t[b.color])
+        .text_size(9)
+        .font_semibold()
+        .text_color(t.background)
+        .child(b.local ? svg("mods/workspace-chrome/monitor.svg").size(10).text_color(t.background) : b.text),
+    )
+    .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(text || "—"));
 }
 
 function modelLine(model, t) {
@@ -211,7 +239,7 @@ export default class Traveler extends View {
     return out;
   }
 
-  card(a, now, sprite, t) {
+  card(a, now, sprite, t, machine) {
     const cache = this.cache[a.address] ?? this.remote[a.address] ?? null;
     const hp = gauge(cache ? cache.hp : null, cache ? cache.updatedAt : null, now);
     const sp = gauge(cache ? cache.sp : null, cache ? cache.updatedAt : null, now);
@@ -248,6 +276,7 @@ export default class Traveler extends View {
               .child(div().flex_1().min_w(0).truncate().font_semibold().child(a.tab_name || a.address))
               .child(div().flex_none().text_size(11).text_color(statusColor).child(STATUS[a.status] ?? a.status)),
           )
+          .child(whereLine(a, machine, t))
           // Session name (set with /rename) under the tab name; takes no row when unset.
           .when(Boolean(cache?.name), (el) =>
             el.child(div().w_full().min_w(0).truncate().text_size(11).text_color(t.dim).child(cache.name)),
@@ -264,7 +293,8 @@ export default class Traveler extends View {
   render(cx) {
     const t = theme();
     const list = agents();
-    this.assigned = assignJobs(tabNames(spaces(), list), this.jobs);
+    const sp = spaces();
+    this.assigned = assignJobs(tabNames(sp, list), this.jobs);
     setAgentOrder(list.map((a) => a.address));
     // 剛出現的 agent 先補讀一次快取，不用等下一次計時器。
     const fresh = list.filter((a) => !this.seen.has(a.address));
@@ -285,7 +315,7 @@ export default class Traveler extends View {
           .gap(6)
           .p(6)
           .overflow_y_scrollbar()
-          .children(list.map((a) => this.card(a, now, sprites[a.address] ?? null, t)))
+          .children(list.map((a) => this.card(a, now, sprites[a.address] ?? null, t, machineOf(a, sp))))
           .when(list.length === 0, (el) =>
             el.child(div().p(8).text_size(12).text_color(t.dim).child("No agents")),
           ),
